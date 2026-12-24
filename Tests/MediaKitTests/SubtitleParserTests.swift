@@ -27,6 +27,30 @@ struct SRTParserTests {
         #expect(cues[1].text == "Second line here.")
     }
 
+    @Test(arguments: [" ", "\t", "  \n "])
+    func separatesCuesWithWhitespaceOnlyLine(separator: String) {
+        let content = "1\n00:00:01,000 --> 00:00:02,000\nA\n\(separator)\n2\n00:00:05,000 --> 00:00:06,000\nB"
+
+        let cues = SRTParser.parse(content)
+
+        #expect(cues.map(\.startTime) == [1, 5])
+        #expect(cues.map(\.text) == ["A", "B"])
+    }
+
+    @Test func keepsTextAfterWhitespaceOnlyLine() {
+        let content = "1\n00:00:01,000 --> 00:00:02,000\nA\n \nB\n \nsee --> C\n \n5 --> 6"
+
+        let cues = SRTParser.parse(content)
+
+        #expect(cues.map(\.text) == ["A\nB\nsee --> C\n5 --> 6"])
+    }
+
+    @Test func malformedCueAfterWhitespaceOnlyLineIsSkipped() {
+        let content = "1\n00:00:01,000 --> 00:00:02,000\nA\n \n2\n00:00:oops --> 00:00:06,000\nB"
+
+        #expect(SRTParser.parse(content).map(\.text) == ["A"])
+    }
+
     @Test func parsesMultiLineCue() {
         let content = """
         1
@@ -117,6 +141,15 @@ struct VTTParserTests {
         #expect(cues[0].endTime == 4.0)
         #expect(cues[0].text == "Hello, VTT!")
         #expect(cues[1].text == "Second cue.")
+    }
+
+    @Test func separatesCuesWithWhitespaceOnlyLine() {
+        let content = "WEBVTT\n\n00:01.000 --> 00:02.000\nA\n \n00:05.000 --> 00:06.000\nB"
+
+        let cues = VTTParser.parse(content)
+
+        #expect(cues.map(\.startTime) == [1, 5])
+        #expect(cues.map(\.text) == ["A", "B"])
     }
 
     @Test func rejectsWithoutHeader() {
