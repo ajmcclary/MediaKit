@@ -4,8 +4,9 @@ import Foundation
 
 /// Errors that clients may encounter when downloading or pre-validating subtitle content.
 ///
-/// The parsers themselves return empty arrays on malformed input rather than throwing.
-/// This error type is provided for client-side download and format-detection workflows.
+/// MediaKit never throws this error. The parsers skip a cue they cannot read and return the rest, so an
+/// empty array is their only sign that nothing was usable. Throw these cases from your own download and
+/// format-detection code, for example ``invalidFormat(_:)`` when a non-empty file yields no cues.
 public nonisolated enum SubtitleParseError: Error, Sendable {
     /// The subtitle file could not be downloaded. The associated value contains the reason.
     case downloadFailed(String)
@@ -58,10 +59,15 @@ private nonisolated func emptyingSpacedSeparators(_ content: String) -> String {
 
 // MARK: - SRTParser
 
+/// Reads the timing and text of SubRip (SRT) cues.
+///
+/// Parsing is synchronous and keeps no state between calls, so it can run on any actor or task. Parse large
+/// files away from the main actor.
 public nonisolated enum SRTParser {
-    /// Parses SRT subtitle content into an array of `SubtitleCue`.
+    /// Parses SRT subtitle content into cues sorted by start time.
     ///
-    /// SRT format:
+    /// Separate cues with an empty line. LF, CRLF and CR line endings and a leading byte order mark are accepted.
+    ///
     /// ```
     /// 1
     /// 00:00:01,000 --> 00:00:04,000
@@ -72,6 +78,20 @@ public nonisolated enum SRTParser {
     /// Second subtitle line
     /// with multiple lines
     /// ```
+    ///
+    /// **Timing.** Timestamps are `HH:MM:SS,mmm`, returned as seconds. A dot also works as the decimal separator,
+    /// and the hours may be omitted.
+    ///
+    /// **Text.** Line breaks and Unicode text are kept. Whitespace around each line is trimmed, and anything
+    /// between `<` and `>` is removed as a tag. Character entities such as `&amp;` are not decoded.
+    ///
+    /// **Malformed cues.** A cue is skipped, without failing the parse, when its timing line is missing or
+    /// unreadable, its end is not after its start, or no text remains. Text after the end time, such as
+    /// `X1:` coordinates, makes the timing line unreadable.
+    ///
+    /// - Parameter text: The decoded contents of the file. The caller chooses the text encoding.
+    /// - Returns: The readable cues. Cues with equal start times keep their source order. The array is empty when
+    ///   no cue was readable; the parser does not report which cues it skipped.
     public static func parse(_ text: String) -> [SubtitleCue] {
         let content = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -145,10 +165,16 @@ public nonisolated enum SRTParser {
 
 // MARK: - VTTParser
 
+/// Reads the timing and text of WebVTT cues. Styling, regions and cue settings are not supported.
+///
+/// Parsing is synchronous and keeps no state between calls, so it can run on any actor or task. Parse large
+/// files away from the main actor.
 public nonisolated enum VTTParser {
-    /// Parses WebVTT subtitle content into an array of `SubtitleCue`.
+    /// Parses WebVTT subtitle content into cues sorted by start time.
     ///
-    /// VTT format:
+    /// The content must start with `WEBVTT`, after an optional byte order mark. Separate the header and each cue
+    /// with an empty line. LF, CRLF and CR line endings are accepted.
+    ///
     /// ```
     /// WEBVTT
     ///
@@ -158,6 +184,23 @@ public nonisolated enum VTTParser {
     /// 00:00:05.500 --> 00:00:08.200
     /// Second subtitle line
     /// ```
+    ///
+    /// **Timing.** Timestamps are `HH:MM:SS.mmm` or `MM:SS.mmm`, returned as seconds. Unlike ``SRTParser``, a comma
+    /// is not accepted as the decimal separator.
+    ///
+    /// **Text.** Line breaks and Unicode text are kept. Whitespace around each line is trimmed, and tags such as
+    /// `<b>` and `<v Name>` are removed, so speaker names are lost. Character entities such as `&amp;` are not
+    /// decoded.
+    ///
+    /// **Unsupported content.** Cue identifiers, `NOTE`, `STYLE` and `REGION` blocks, and settings such as
+    /// `align:start` are ignored. ``SubtitleCue/alignment`` and ``SubtitleCue/position`` are always `nil`.
+    ///
+    /// **Malformed cues.** A cue is skipped, without failing the parse, when its timing line is missing or
+    /// unreadable, its end is not after its start, or no text remains.
+    ///
+    /// - Parameter text: The decoded contents of the file. WebVTT files are UTF-8.
+    /// - Returns: The readable cues. Cues with equal start times keep their source order. The array is empty when
+    ///   the header is missing or no cue was readable; the parser does not report which.
     public static func parse(_ text: String) -> [SubtitleCue] {
         let content = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -230,13 +273,36 @@ public nonisolated enum VTTParser {
 
 // MARK: - ASSParser
 
+/// Reads the timing, text and basic placement of ASS/SSA dialogue. It does not render styles or effects.
+///
+/// Parsing is synchronous and keeps no state between calls, so it can run on any actor or task. Parse large
+/// files away from the main actor.
 public nonisolated enum ASSParser {
-    /// Parses ASS/SSA subtitle content into an array of `SubtitleCue`.
+    /// Parses the `[Events]` section of ASS/SSA content into cues sorted by start time.
     ///
-    /// ASS Dialogue line format:
+    /// Each cue is one line, with its fields in this order:
     /// `Dialogue: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`
     ///
-    /// Timestamp format: `H:MM:SS.cc` (centiseconds)
+    /// The section's `Format:` line is not read, so files that reorder these fields are not supported.
+    /// LF, CRLF and CR line endings and a leading byte order mark are accepted.
+    ///
+    /// **Timing.** Timestamps are `H:MM:SS.cc`, with two centisecond digits, returned as seconds.
+    ///
+    /// **Text.** Unicode text and commas are kept, `\N` and `\n` become line breaks, and override blocks such as
+    /// `{\b1}` are removed. Whitespace around the whole text is trimmed. HTML-style tags are kept, unlike in
+    /// ``SRTParser`` and ``VTTParser``.
+    ///
+    /// **Placement.** ``SubtitleCue/alignment`` comes from an inline `\an` tag, or else from the cue's style.
+    /// ``SubtitleCue/position`` comes from `\pos(x,y)`, divided by the script's `PlayResX` and `PlayResY`
+    /// (384 by 288 when absent). Other styling, animation and `Comment:` lines are ignored.
+    /// Vector drawings are not supported.
+    ///
+    /// **Malformed cues.** A `Dialogue:` line is skipped, without failing the parse, when it has too few fields,
+    /// a timestamp is unreadable, its end is not after its start, or no text remains.
+    ///
+    /// - Parameter text: The decoded contents of the file. The caller chooses the text encoding.
+    /// - Returns: The readable cues. Cues with equal start times keep their source order. The array is empty when
+    ///   there is no `[Events]` section or no cue was readable; the parser does not report which.
     public static func parse(_ text: String) -> [SubtitleCue] {
         let content = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")

@@ -70,17 +70,20 @@ public nonisolated enum SubtitleAlignment: Int, Equatable, Sendable {
 
 // MARK: - SubtitlePosition
 
-/// Absolute position in normalized coordinates (0.0–1.0).
+/// A position as a fraction of the script's resolution, where (0, 0) is the top left and (1, 1) the bottom right.
+///
+/// Values are not clamped. A script that places text off screen gives a value above 1.0, so clamp before layout
+/// if the text must stay visible.
 public nonisolated struct SubtitlePosition: Equatable, Sendable {
-    /// Horizontal position, normalized to 0.0–1.0.
+    /// Fraction of the width, measured from the left edge.
     public let x: Double
-    /// Vertical position, normalized to 0.0–1.0.
+    /// Fraction of the height, measured from the top edge.
     public let y: Double
 
     /// Creates a subtitle position from normalized coordinates.
     /// - Parameters:
-    ///   - x: Horizontal position (0.0–1.0).
-    ///   - y: Vertical position (0.0–1.0).
+    ///   - x: Fraction of the width from the left edge, normally 0.0–1.0.
+    ///   - y: Fraction of the height from the top edge, normally 0.0–1.0.
     public init(x: Double, y: Double) {
         self.x = x
         self.y = y
@@ -94,27 +97,32 @@ public nonisolated struct SubtitlePosition: Equatable, Sendable {
 /// Cues are produced by ``SRTParser``, ``VTTParser``, and ``ASSParser``.
 /// Use ``activeCue(in:at:)`` to find the visible cue at a given playback time.
 public nonisolated struct SubtitleCue: Equatable, Identifiable, Sendable {
-    /// Zero-based index of this cue within its source file.
+    /// Identifies this cue among the cues of one parse.
+    ///
+    /// The parsers number cues in source order, then sort by start time and may skip cues. Do not use the value
+    /// as an array index or as the cue number written in the file. Cues from different files can share an `id`.
     public let id: Int
     /// Cue start time in seconds.
     public let startTime: TimeInterval
-    /// Cue end time in seconds.
+    /// Cue end time in seconds. The cue is no longer active at this time.
     public let endTime: TimeInterval
-    /// Display text with formatting tags stripped.
+    /// Display text, with `\n` between lines. Each parser documents which markup it removes.
     public let text: String
-    /// ASS/SSA alignment override, if present. `nil` for SRT and VTT cues.
+    /// Alignment from an ASS/SSA inline tag or style. `nil` for SRT and VTT cues, or when the script sets none;
+    /// the caller then chooses a default.
     public let alignment: SubtitleAlignment?
-    /// Absolute position normalized to 0.0–1.0, if present. `nil` unless the source specifies `\pos(x,y)`.
+    /// Position from an ASS/SSA `\pos(x,y)` tag, or `nil` if the cue has none. When both are set, use this for
+    /// placement instead of the default position for ``alignment``.
     public let position: SubtitlePosition?
 
-    /// Creates a subtitle cue.
+    /// Creates a subtitle cue. The values are stored as given, without the checks the parsers apply.
     /// - Parameters:
-    ///   - id: Zero-based index of this cue within its source file.
+    ///   - id: A value that is unique among the cues used together.
     ///   - startTime: Cue start time in seconds.
     ///   - endTime: Cue end time in seconds.
-    ///   - text: Display text with formatting tags stripped.
-    ///   - alignment: ASS/SSA alignment override, or nil for SRT/VTT.
-    ///   - position: Absolute position normalized to 0.0–1.0, or nil.
+    ///   - text: Display text, without markup.
+    ///   - alignment: Where to anchor the text, or `nil` to leave the choice to the caller.
+    ///   - position: An explicit position, or `nil` to place the text by alignment.
     public init(
         id: Int,
         startTime: TimeInterval,
@@ -133,7 +141,11 @@ public nonisolated struct SubtitleCue: Equatable, Identifiable, Sendable {
 
     /// Finds the active cue at a given playback time using binary search.
     ///
-    /// - Precondition: `cues` must be sorted by `startTime` in ascending order.
+    /// A cue is active from its start time up to, but not including, its end time. When cues overlap, the one
+    /// that started last wins.
+    ///
+    /// - Precondition: `cues` must be sorted by `startTime` in ascending order, as the parsers return them. The
+    ///   order is not checked; unsorted cues can give a wrong result.
     /// - Parameters:
     ///   - cues: A sorted array of cues to search.
     ///   - time: The playback time in seconds.

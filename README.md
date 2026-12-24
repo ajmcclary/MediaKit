@@ -50,6 +50,40 @@ cues[0].text                                     // "Hello, world!"
 SubtitleCue.activeCue(in: cues, at: 6.0)?.text   // "Second line here."
 ```
 
+A malformed cue is skipped and the rest of the file still parses. Here the first cue has an unreadable start time:
+
+```swift
+import MediaKit
+
+let srt = """
+1
+00:00:oops --> 00:00:02,000
+Skipped
+
+2
+00:00:02,500 --> 00:00:04,250
+Café ☕️
+こんにちは
+"""
+
+let cues = SRTParser.parse(srt)
+cues.count          // 1
+cues[0].startTime   // 2.5
+cues[0].endTime     // 4.25
+cues[0].text        // "Café ☕️\nこんにちは"
+```
+
+The parsers do not throw or report skipped cues. An empty result means that nothing was readable, or that a required
+`WEBVTT` header or `[Events]` section is missing. They read timing and text, not every feature of each format:
+
+| Parser | Timestamps | Removed from text | Not supported |
+| --- | --- | --- | --- |
+| `SRTParser` | `HH:MM:SS,mmm` | `<…>` tags | Coordinates after the end time (the cue is skipped) |
+| `VTTParser` | `HH:MM:SS.mmm` or `MM:SS.mmm` | `<…>` tags, including speaker names | Styles, regions and cue settings (ignored) |
+| `ASSParser` | `H:MM:SS.cc` | `{\…}` override blocks | Reordered event fields, and styling other than alignment and `\pos` |
+
+All times are returned in seconds, and cues are sorted by start time.
+
 Validating a file before an upload:
 
 ```swift
