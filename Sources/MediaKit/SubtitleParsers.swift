@@ -46,11 +46,10 @@ private nonisolated func emptyingSpacedSeparators(_ content: String) -> String {
     }
 
     for index in lines.indices where !lines[index].isEmpty && isBlank(lines[index]) {
-        let next = lines[(index + 1)...].prefix(2)
-        guard let first = next.first, let last = next.last else {
-            continue
-        }
-        if isTiming(first) || (!isBlank(first) && isTiming(last)) {
+        // Read by index: a slice held here would make the assignment below copy the whole array.
+        let next = index + 1 < lines.count ? lines[index + 1] : ""
+        let afterNext = index + 2 < lines.count ? lines[index + 2] : ""
+        if isTiming(next) || (!isBlank(next) && isTiming(afterNext)) {
             lines[index] = ""
         }
     }
