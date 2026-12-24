@@ -203,6 +203,16 @@ struct VTTParserTests {
         #expect(cues[0].endTime == 4.0)
     }
 
+    @Test(arguments: ["\t", " \t", "\t "])
+    func stripsPositionSettingsAfterTab(separator: String) {
+        let content = "WEBVTT\n\n00:01.000 --> 00:02.000\(separator)line:0\tposition:10%\nPositioned text"
+
+        let cues = VTTParser.parse(content)
+
+        #expect(cues.map(\.endTime) == [2])
+        #expect(cues.map(\.text) == ["Positioned text"])
+    }
+
     @Test func supportsShortTimestamps() {
         let content = """
         WEBVTT

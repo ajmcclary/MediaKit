@@ -216,7 +216,7 @@ public nonisolated enum VTTParser {
         let startStr = parts[0].trimmingCharacters(in: .whitespaces)
         // End part may have position settings after the time
         let endRaw = parts[1].trimmingCharacters(in: .whitespaces)
-        let endStr = endRaw.components(separatedBy: " ").first ?? endRaw
+        let endStr = endRaw.components(separatedBy: .whitespaces).first ?? endRaw
 
         guard let start = parseHMSTime(startStr),
               let end = parseHMSTime(endStr)
