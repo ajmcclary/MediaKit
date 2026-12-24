@@ -72,6 +72,42 @@ struct SRTParserTests {
         #expect(cues[0].text == "Windows")
     }
 
+    @Test func skipsMalformedTimingBetweenMultilineUnicodeCues() {
+        let content = [
+            "1", "00:00:01,500 --> 00:00:02,250", "Café ☕️", "👩‍👩‍👧 مرحبا", "",
+            "2", "00:00:oops --> 00:00:03,000", "Bad start", "",
+            "3", "00:00:03,000 -> 00:00:04,000", "Bad arrow", "",
+            "4", "01:02:03,125 --> 01:02:04,750", "こんにちは", "世界",
+        ].joined(separator: "\r\n")
+
+        let cues = SRTParser.parse(content)
+
+        #expect(cues.map(\.startTime) == [1.5, 3723.125])
+        #expect(cues.map(\.endTime) == [2.25, 3724.75])
+        #expect(cues.map(\.text) == ["Café ☕️\n👩‍👩‍👧 مرحبا", "こんにちは\n世界"])
+    }
+
+    /// Keep in sync with the malformed cue example in README.md.
+    @Test func readmeMalformedCueExample() throws {
+        let srt = """
+        1
+        00:00:oops --> 00:00:02,000
+        Skipped
+
+        2
+        00:00:02,500 --> 00:00:04,250
+        Café ☕️
+        こんにちは
+        """
+
+        let cues = SRTParser.parse(srt)
+
+        try #require(cues.count == 1)
+        #expect(cues[0].startTime == 2.5)
+        #expect(cues[0].endTime == 4.25)
+        #expect(cues[0].text == "Café ☕️\nこんにちは")
+    }
+
     @Test func skipsEmptyTextBlocks() {
         let content = """
         1
