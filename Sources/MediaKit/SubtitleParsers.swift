@@ -29,6 +29,34 @@ private nonisolated func stripHTMLTags(_ text: String) -> String {
     )
 }
 
+// MARK: - Cue Separators
+
+/// Empties whitespace-only lines that come right before a cue, so that they separate cues like an empty line.
+///
+/// A cue starts with a timing line, or one identifier line and then a timing line. Other whitespace-only lines are
+/// left alone because they can sit inside a cue's text.
+private nonisolated func emptyingSpacedSeparators(_ content: String) -> String {
+    var lines = content.components(separatedBy: "\n")
+    func isBlank(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    // Matches malformed times too, so that their cue is skipped instead of joining the previous text.
+    func isTiming(_ line: String) -> Bool {
+        line.range(of: #"^\s*\d+:\d.*-->"#, options: .regularExpression) != nil
+    }
+
+    for index in lines.indices where !lines[index].isEmpty && isBlank(lines[index]) {
+        let next = lines[(index + 1)...].prefix(2)
+        guard let first = next.first, let last = next.last else {
+            continue
+        }
+        if isTiming(first) || (!isBlank(first) && isTiming(last)) {
+            lines[index] = ""
+        }
+    }
+    return lines.joined(separator: "\n")
+}
+
 // MARK: - SRTParser
 
 public nonisolated enum SRTParser {
@@ -51,7 +79,7 @@ public nonisolated enum SRTParser {
         // Strip BOM if present
         let cleaned = content.hasPrefix("\u{FEFF}") ? String(content.dropFirst()) : content
 
-        let blocks = cleaned.components(separatedBy: "\n\n")
+        let blocks = emptyingSpacedSeparators(cleaned).components(separatedBy: "\n\n")
         var cues: [SubtitleCue] = []
         var index = 0
 
@@ -141,7 +169,7 @@ public nonisolated enum VTTParser {
             return []
         }
 
-        let blocks = cleaned.components(separatedBy: "\n\n")
+        let blocks = emptyingSpacedSeparators(cleaned).components(separatedBy: "\n\n")
         var cues: [SubtitleCue] = []
         var index = 0
 
