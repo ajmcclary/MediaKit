@@ -304,6 +304,16 @@ struct ASSParserTests {
         #expect(cues[0].text == "Bold text")
     }
 
+    @Test(arguments: [("5", 1.5), ("50", 1.5), ("05", 1.05), ("500", 1.5), ("125", 1.125)])
+    func readsFractionAsDecimalSeconds(fraction: String, expected: Double) {
+        let content = """
+        [Events]
+        Dialogue: 0,0:00:01.\(fraction),0:00:09.00,Default,,0,0,0,,Text
+        """
+
+        #expect(ASSParser.parse(content).map(\.startTime) == [expected])
+    }
+
     @Test func convertsNewlineEscapes() {
         let content = """
         [Events]

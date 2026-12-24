@@ -476,16 +476,17 @@ public nonisolated enum ASSParser {
             return nil
         }
 
-        // Seconds.centiseconds
+        // Seconds and a decimal fraction, normally two digits (centiseconds)
         let secParts = parts[2].split(separator: ".")
         guard secParts.count == 2,
               let seconds = Int(secParts[0]),
-              let centiseconds = Int(secParts[1])
+              Int(secParts[1]) != nil,
+              let fraction = Double("0.\(secParts[1])")
         else {
             return nil
         }
 
-        return Double(hours) * 3600 + Double(minutes) * 60 + Double(seconds) + Double(centiseconds) / 100.0
+        return Double(hours) * 3600 + Double(minutes) * 60 + Double(seconds) + fraction
     }
 }
 
