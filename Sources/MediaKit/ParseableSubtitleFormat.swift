@@ -13,8 +13,7 @@ public nonisolated enum ParseableSubtitleFormat: String, CaseIterable, Sendable 
     /// Advanced SubStation Alpha — a format with styling and positioning. Parsed by ``ASSParser``,
     /// which keeps the text, alignment and position.
     case ass
-    /// SubStation Alpha — the predecessor to ASS. Also parsed by ``ASSParser``, which reads
-    /// alignment numbers as ASS values, so SSA style alignments can be wrong.
+    /// SubStation Alpha — the predecessor to ASS. Also parsed by ``ASSParser``.
     case ssa
 
     /// File extensions accepted for subtitle import, in lowercase and without a leading dot.
