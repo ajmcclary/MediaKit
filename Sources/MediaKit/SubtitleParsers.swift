@@ -371,6 +371,12 @@ public nonisolated enum ASSParser {
 
     // MARK: - Style Alignment Parsing
 
+    /// SSA `[V4 Styles]` alignment codes that differ from the ASS numpad values.
+    private static let legacyAlignments: [Int: SubtitleAlignment] = [
+        5: .topLeft, 6: .topCenter, 7: .topRight,
+        9: .middleLeft, 10: .middleCenter, 11: .middleRight,
+    ]
+
     /// Parses [V4+ Styles] section to extract default alignment per style name.
     private static func parseStyleAlignments(lines: [String]) -> [String: SubtitleAlignment] {
         var alignments: [String: SubtitleAlignment] = [:]
@@ -382,6 +388,8 @@ public nonisolated enum ASSParser {
         guard let startIdx = stylesHeader else {
             return alignments
         }
+
+        let isLegacy = lines[startIdx].trimmingCharacters(in: .whitespaces) == "[V4 Styles]"
 
         // Find the Format line to locate the Alignment column index
         var formatFields: [String] = []
@@ -409,7 +417,8 @@ public nonisolated enum ASSParser {
             guard fields.count > alignIdx,
                   let name = fields.first,
                   let alignValue = Int(fields[alignIdx]),
-                  let alignment = SubtitleAlignment(rawValue: alignValue)
+                  let alignment = (isLegacy ? legacyAlignments[alignValue] : nil)
+                  ?? SubtitleAlignment(rawValue: alignValue)
             else {
                 continue
             }

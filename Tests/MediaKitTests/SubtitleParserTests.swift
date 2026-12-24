@@ -567,6 +567,38 @@ struct ASSParserPositioningTests {
         #expect(cues[0].alignment == .topCenter)
     }
 
+    @Test(arguments: [
+        (1, SubtitleAlignment.bottomLeft), (2, .bottomCenter), (3, .bottomRight),
+        (5, .topLeft), (6, .topCenter), (7, .topRight),
+        (9, .middleLeft), (10, .middleCenter), (11, .middleRight),
+    ])
+    func readsLegacySSAStyleAlignment(value: Int, expected: SubtitleAlignment) {
+        let content = """
+        [V4 Styles]
+        Format: Name, Alignment
+        Style: Default,\(value)
+
+        [Events]
+        Dialogue: Marked=0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Text
+        """
+
+        #expect(ASSParser.parse(content).map(\.alignment) == [expected])
+    }
+
+    @Test(arguments: 1 ... 9)
+    func readsASSStyleAlignmentAsNumpadValue(value: Int) {
+        let content = """
+        [V4+ Styles]
+        Format: Name, Alignment
+        Style: Default,\(value)
+
+        [Events]
+        Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Text
+        """
+
+        #expect(ASSParser.parse(content).map(\.alignment) == [SubtitleAlignment(rawValue: value)])
+    }
+
     @Test func inlineAlignmentOverridesStyle() {
         let content = """
         [V4+ Styles]
