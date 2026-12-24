@@ -474,7 +474,7 @@ private nonisolated func orderedCues(_ cues: [SubtitleCue]) -> [SubtitleCue] {
 /// Parses `HH:MM:SS.mmm` or `MM:SS.mmm` to seconds.
 private nonisolated func parseHMSTime(_ str: String) -> TimeInterval? {
     let parts = str.split(separator: ":")
-    guard parts.count >= 2 else {
+    guard parts.count == 2 || parts.count == 3 else {
         return nil
     }
 

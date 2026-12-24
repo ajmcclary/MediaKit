@@ -41,6 +41,12 @@ struct SRTParserTests {
         #expect(cues[0].text == "Line one\nLine two")
     }
 
+    @Test func skipsFourPartTimestamps() {
+        let content = "1\n00:01:00:00 --> 00:02:00:00\nFrames\n\n2\n00:00:05,000 --> 00:00:06,000\nValid"
+
+        #expect(SRTParser.parse(content).map(\.text) == ["Valid"])
+    }
+
     @Test func stripsHTMLTags() {
         let content = """
         1
@@ -127,6 +133,12 @@ struct VTTParserTests {
 
         let cues = VTTParser.parse(content)
         #expect(cues.isEmpty)
+    }
+
+    @Test func skipsFourPartTimestamps() {
+        let content = "WEBVTT\n\n00:01:00:00 --> 00:02:00:00\nFrames\n\n00:05.000 --> 00:06.000\nValid"
+
+        #expect(VTTParser.parse(content).map(\.text) == ["Valid"])
     }
 
     @Test func handlesCueIdentifiers() {
